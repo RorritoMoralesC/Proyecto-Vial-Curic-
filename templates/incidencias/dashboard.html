@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Panel Municipal DOM / Tránsito - Curicó</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #0f172a; color: #f8fafc; }
+    header { background: #1e293b; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; }
+    header a { color: #38bdf8; text-decoration: none; font-weight: 600; margin-left: 16px; }
+    .container { max-width: 1200px; margin: 24px auto; padding: 0 16px; }
+    .card { background: #1e293b; border-radius: 12px; padding: 20px; margin-bottom: 20px; border: 1px solid #334155; }
+    .filters { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
+    select, input, button { padding: 8px 12px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; }
+    button { background: #2563eb; border: none; font-weight: 600; cursor: pointer; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.9rem; }
+    th, td { padding: 10px; border-bottom: 1px solid #334155; text-align: left; }
+    th { color: #94a3b8; }
+    #heatMap { height: 300px; border-radius: 8px; }
+    .alert { background: #065f46; color: #d1fae5; padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div><strong>Municipalidad de Curicó</strong> · Dashboard Operativo (DOM &amp; Tránsito)</div>
+    <nav>
+      <a href="/">← Portal Ciudadano</a>
+      <a href="/api/v1/incidencias/">API REST</a>
+      <a href="/admin/">Admin Django</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    {% if messages %}
+      {% for message in messages %}
+        <div class="alert">{{ message }}</div>
+      {% endfor %}
+    {% endif %}
+
+    <section class="card">
+      <h2 style="margin-top:0;">Mapa de Calor y Priorización de Cuadrillas (Curicó)</h2>
+      <div id="heatMap"></div>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top:0;">Gestión del Ciclo de Vida de Incidencias</h2>
+      <form method="get" class="filters">
+        <div>
+          <label>Estado</label><br/>
+          <select name="estado">
+            <option value="">Todos</option>
+            <option value="REPORTADO" {% if estado_filtro == 'REPORTADO' %}selected{% endif %}>Reportado</option>
+            <option value="VERIFICADO" {% if estado_filtro == 'VERIFICADO' %}selected{% endif %}>Verificado</option>
+            <option value="EN_REPARACION" {% if estado_filtro == 'EN_REPARACION' %}selected{% endif %}>En Reparación</option>
+            <option value="SOLUCIONADO" {% if estado_filtro == 'SOLUCIONADO' %}selected{% endif %}>Solucionado</option>
+          </select>
+        </div>
+        <div>
+          <label>Unidad Responsable</label><br/>
+          <select name="unidad">
+            <option value="">DOM y Tránsito</option>
+            <option value="DOM" {% if unidad_filtro == 'DOM' %}selected{% endif %}>DOM (Obras Municipales)</option>
+            <option value="TRANSITO" {% if unidad_filtro == 'TRANSITO' %}selected{% endif %}>Dirección de Tránsito</option>
+          </select>
+        </div>
+        <div>
+          <label>Nivel de Riesgo</label><br/>
+          <select name="riesgo">
+            <option value="">Todos</option>
+            <option value="PEATONAL" {% if riesgo_filtro == 'PEATONAL' %}selected{% endif %}>Peatonal</option>
+            <option value="CICLISTA" {% if riesgo_filtro == 'CICLISTA' %}selected{% endif %}>Ciclista</option>
+            <option value="MOTORIZADO" {% if riesgo_filtro == 'MOTORIZADO' %}selected{% endif %}>Motorizado</option>
+          </select>
+        </div>
+        <button type="submit">Filtrar</button>
+      </form>
+
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Incidencia / Tipo</th>
+            <th>Unidad</th>
+            <th>Riesgo</th>
+            <th>Estado Actual</th>
+            <th>Actualizar Estado (Trazabilidad)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for inc in incidencias %}
+          <tr>
+            <td>#{{ inc.id }}</td>
+            <td><strong>{{ inc.clasificacion.nombre }}</strong><br/><small>{{ inc.clasificacion.get_tipo_evento_display }}</small></td>
+            <td>{{ inc.clasificacion.unidad_destino }}</td>
+            <td>{{ inc.clasificacion.get_nivel_riesgo_display }}</td>
+            <td><strong>{{ inc.get_estado_actual_display }}</strong></td>
+            <td>
+              <form method="post" style="display:flex;gap:6px;flex-wrap:wrap;">
+                {% csrf_token %}
+                <input type="hidden" name="incidencia_id" value="{{ inc.id }}" />
+                <select name="nuevo_estado">
+                  <option value="REPORTADO" {% if inc.estado_actual == 'REPORTADO' %}selected{% endif %}>Reportado</option>
+                  <option value="VERIFICADO" {% if inc.estado_actual == 'VERIFICADO' %}selected{% endif %}>Verificado</option>
+                  <option value="EN_REPARACION" {% if inc.estado_actual == 'EN_REPARACION' %}selected{% endif %}>En Reparación</option>
+                  <option value="SOLUCIONADO" {% if inc.estado_actual == 'SOLUCIONADO' %}selected{% endif %}>Solucionado</option>
+                  <option value="EXPIRADO" {% if inc.estado_actual == 'EXPIRADO' %}selected{% endif %}>Expirado</option>
+                </select>
+                <input type="text" name="observacion" placeholder="Observación cuadrilla..." style="width:160px;" />
+                <button type="submit">Guardar</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+  <script>
+    const map = L.map('heatMap').setView([-34.9854, -71.2394], 13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(map);
+    const heatPoints = [
+      {% for inc in incidencias %}
+        [{{ inc.latitud|stringformat:"f" }}, {{ inc.longitud|stringformat:"f" }}, 0.9],
+      {% endfor %}
+    ];
+    if (heatPoints.length > 0 && L.heatLayer) {
+      L.heatLayer(heatPoints, { radius: 30, blur: 20 }).addTo(map);
+    }
+    heatPoints.forEach(pt => L.circleMarker([pt[0], pt[1]], { radius: 6, color: '#ef4444' }).addTo(map));
+  </script>
+</body>
+</html>
